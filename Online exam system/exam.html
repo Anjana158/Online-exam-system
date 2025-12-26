@@ -1,0 +1,177 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Take Exam</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<style>
+  body{background:linear-gradient(120deg,#ffffff,#eef2ff); min-height:100vh}
+  .card{border-radius:12px}
+  .option-label {display:block; padding:12px; border-radius:8px; margin-bottom:8px; border:1px solid #e6e9ef; cursor:pointer;}
+  .option-label.selected{background:#e8f0ff; border-color:#3b82f6;}
+  .option-label input{margin-right:8px;}
+</style>
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+  <div class="container">
+    <a class="navbar-brand" href="dashboard.html">ExamKit</a>
+    <div class="ms-auto text-white" id="timerBlock">Time left: <span id="timer">--:--</span></div>
+  </div>
+</nav>
+
+<div class="container py-4">
+  <div class="row justify-content-center">
+    <div class="col-lg-9">
+      <div class="card p-4 shadow-sm">
+        <div class="d-flex justify-content-between">
+          <div>
+            <h4 id="examTitle">Exam</h4>
+            <div class="text-muted" id="examInfo"></div>
+          </div>
+          <div class="text-end small">
+            <div>Question <span id="qIndex">1</span> / <span id="qTotal">0</span></div>
+          </div>
+        </div>
+
+        <hr>
+        <div id="questionArea">
+          <h5 id="qText">Loading...</h5>
+          <div id="optionsList" class="mt-3"></div>
+        </div>
+
+        <div class="d-flex justify-content-between mt-4">
+          <button id="backBtn" class="btn btn-outline-secondary" disabled>Back</button>
+          <div>
+            <button id="saveBtn" class="btn btn-outline-primary me-2">Save</button>
+            <button id="nextBtn" class="btn btn-primary">Next</button>
+            <button id="submitBtn" class="btn btn-danger">Submit Exam</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+
+  const params = new URLSearchParams(location.search);
+  const examId = params.get('exam');
+  const examsData = JSON.parse(localStorage.getItem('examkit_exams') || '[]');
+  const exam = examsData.find(e=>e.id===examId);
+
+  if(!exam){ alert('Exam not found'); window.location='dashboard.html'; }
+
+  const currentUser = JSON.parse(localStorage.getItem('examkit_currentUser') || 'null');
+  if(!currentUser){ alert('Please login'); window.location='index.html'; }
+
+  let attempt = {
+    examId: exam.id,
+    examName: exam.name,
+    durationMin: exam.durationMin,
+    user: currentUser.username,
+    startedAt: new Date().toISOString(),
+    answers: Array(exam.questions.length).fill(null),
+    finishedAt: null,
+    score: null,
+    total: exam.questions.length
+  };
+
+  let secondsLeft = exam.durationMin * 60;
+  const timerEl = document.getElementById('timer');
+  function tick(){
+    const m = Math.floor(secondsLeft/60);
+    const s = secondsLeft%60;
+    timerEl.innerText = `${m}:${s<10?'0'+s:s}`;
+    if(secondsLeft<=0){
+      submitExam(true);
+      return;
+    }
+    secondsLeft--;
+  }
+  tick(); const timerInterval = setInterval(tick,1000);
+
+  let idx = 0;
+  const qTotal = exam.questions.length;
+  document.getElementById('qTotal').innerText = qTotal;
+
+  function renderQuestion(){
+    const q = exam.questions[idx];
+
+    document.getElementById('qIndex').innerText = idx+1;
+    document.getElementById('examTitle').innerText = exam.name;
+    document.getElementById('examInfo').innerText = `Duration ${exam.durationMin} min • ${qTotal} questions`;
+    document.getElementById('qText').innerText = q.q;
+
+    const opts = document.getElementById('optionsList');
+    opts.innerHTML = '';
+
+    q.choices.forEach((text, i)=>{
+      const label = document.createElement('label');
+      label.className = 'option-label';
+      label.innerHTML = `<input type="radio" name="option" value="${i}"> ${text}`;
+
+      if(attempt.answers[idx] === i){
+        label.classList.add('selected');
+        label.querySelector("input").checked = true;
+      }
+
+      label.addEventListener('click', ()=>{
+        attempt.answers[idx] = i;
+        opts.querySelectorAll('.option-label').forEach(lb => lb.classList.remove('selected'));
+        label.classList.add('selected');
+      });
+
+      opts.appendChild(label);
+    });
+
+    document.getElementById('backBtn').disabled = idx===0;
+  }
+
+  document.getElementById('nextBtn').addEventListener('click', ()=>{
+    if(idx < qTotal-1){ idx++; renderQuestion(); }
+  });
+
+  document.getElementById('backBtn').addEventListener('click', ()=>{
+    if(idx > 0){ idx--; renderQuestion(); }
+  });
+
+  document.getElementById('saveBtn').addEventListener('click', ()=>{
+    const sel = document.querySelector('input[name="option"]:checked');
+    if(sel) attempt.answers[idx] = parseInt(sel.value);
+    alert("Answer saved");
+  });
+
+  document.getElementById('submitBtn').addEventListener('click', ()=>{
+    if(confirm("Submit exam now?")) submitExam(false);
+  });
+
+  function submitExam(auto=false){
+    clearInterval(timerInterval);
+
+    const sel = document.querySelector('input[name="option"]:checked');
+    if(sel) attempt.answers[idx] = parseInt(sel.value);
+
+    let score = 0;
+    attempt.answers.forEach((v,i)=>{
+      if(v === exam.questions[i].ans) score++;
+    });
+
+    attempt.score = score;
+    attempt.finishedAt = new Date().toISOString();
+
+    const key = 'examkit_attempts';
+    let attempts = JSON.parse(localStorage.getItem(key) || '[]');
+    attempts.push(attempt);
+    localStorage.setItem(key, JSON.stringify(attempts));
+
+    window.location = `result.html?last=1&exam=${exam.id}`;
+  }
+
+  renderQuestion();
+
+</script>
+</body>
+</html>
